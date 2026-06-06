@@ -189,6 +189,20 @@ body { margin: 0; font-family: var(--font); color: var(--c-ink); }
     display:flex; flex-direction:column; align-items:center; justify-content:center; flex:0 0 auto; }
   #variant-d .lcard.now { border-color:var(--c-orange); box-shadow:0 0 0 4px rgba(230,126,34,.25); }
   #variant-d .lcard .e{ font-size:5.5vh;} #variant-d .lcard .n{ font-size:1.3vh; font-weight:900; color:var(--c-ink);}
+
+  /* ---- phone / narrow-screen reflow: stack self-view → card → lane (Variant D = locked direction) ---- */
+  @media (max-width: 820px) {
+    body { padding-top: 124px; }
+    #variant-d .d-main { grid-template-columns: 1fr; gap: var(--sp-3); }
+    #variant-d .selfview { min-height: 34vh; }
+    #variant-d .d-card .emoji { font-size: 20vmin; }
+    #variant-d .d-card .name { font-size: 8vmin; }
+    #variant-d .d-lane { height: 13vh; }
+    #variant-d .combobadge { font-size: 2.8vh; } #variant-d .streakbadge { font-size: 2.4vh; }
+    /* let the other variants stack too, so the whole sketch is phone-viewable */
+    #variant-a .stage, #variant-c .split, #variant-b .center { grid-template-columns: 1fr !important; }
+    #variant-a .cur { height: 44vh; }
+  }
 </style>
 </head>
 <body>
