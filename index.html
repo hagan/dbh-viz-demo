@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sketch 001 — Phase 5.7 flashcard game screen</title>
+<style>
+/* Shared theme tokens for dbh-viz sketches.
+   A11y-safe palette per REQ-A11Y-008: blue = good/active, orange = warn/miss.
+   NEVER red/green for state. State always pairs colour with shape + text. */
+:root {
+  /* palette */
+  --c-blue:      #4a9eff;   /* high-confidence / active / "on beat" (matches overlay) */
+  --c-blue-deep: #1e6fd8;
+  --c-orange:    #e67e22;   /* warning / miss / lower-confidence */
+  --c-orange-dp: #c75e10;
+  --c-ink:       #0b1020;   /* near-black text / canvas outline */
+  --c-ink-soft:  #3a4256;
+  --c-muted:     #8b93a7;
+  --c-surface:   #ffffff;
+  --c-bg:        #eef2f8;
+  --c-stage:     #0e1424;   /* dark "arcade stage" bg */
+  --c-stage-2:   #161f36;
+
+  /* spacing scale */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px;
+  --sp-5: 24px; --sp-6: 32px; --sp-7: 48px; --sp-8: 64px;
+
+  /* type — large by default (senior / PT audience) */
+  --text-scale: 1;
+  --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --radius: 18px;
+
+  /* timing (overwritten by JS from the BPM control) */
+  --beat-ms: 1200ms;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font); color: var(--c-ink); }
+
+/* sketch variant tab bar */
+#variant-nav { font-family: var(--font); }
+.variant-tab {
+  border: 1px solid var(--c-blue); background: #fff; color: var(--c-blue-deep);
+  padding: 8px 14px; border-radius: 999px; font-weight: 700; cursor: pointer; font-size: 14px;
+}
+.variant-tab.active { background: var(--c-blue); color: #fff; }
+
+/* respect reduced motion everywhere */
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+
+</style>
+<style>
+  body { padding-top: 92px; background: var(--c-bg); }
+  /* ---- shared control bar (drives the beat engine for every variant) ---- */
+  #bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 9999;
+    background: #fff; border-bottom: 1px solid #d9e0ee;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 14px; font-family: var(--font);
+  }
+  #bar .grp { display: flex; gap: 8px; align-items: center; }
+  #bar button { border: 1px solid var(--c-blue); background: var(--c-blue); color:#fff;
+    padding: 8px 16px; border-radius: 999px; font-weight: 800; cursor: pointer; font-size: 15px; }
+  #bar button.ghost { background:#fff; color: var(--c-blue-deep); }
+  #bar label { font-size: 13px; color: var(--c-ink-soft); font-weight: 700; }
+  #bar input[type=range]{ width: 150px; accent-color: var(--c-blue); }
+  #bpmOut { font-weight: 900; color: var(--c-ink); min-width: 64px; }
+  .note { font-size: 12px; color: var(--c-muted); }
+
+  .variant { min-height: calc(100vh - 92px); }
+
+  /* ===================== shared move-card primitives ===================== */
+  .card { background:#fff; border:6px solid var(--c-blue); border-radius: var(--radius);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; box-shadow: 0 10px 30px rgba(16,24,48,.12); }
+  .card .code { position:absolute; top:10px; left:16px; font-weight:900; color:var(--c-blue-deep); }
+  .card .emoji { line-height:1; }
+  .card .name { font-weight:900; letter-spacing:.5px; color:var(--c-ink); }
+  .pulse { animation: beat var(--beat-ms) infinite ease-out; }
+  @keyframes beat { 0%{ transform:scale(1);} 8%{ transform:scale(1.05);} 40%{ transform:scale(1);} }
+  .countin { position:fixed; inset:0; display:none; align-items:center; justify-content:center;
+    background:rgba(11,16,32,.78); color:#fff; font-size:18vmin; font-weight:900; z-index:5000; }
+
+  /* ---------- self-view (your camera + skeleton overlay placeholder) ---------- */
+  .selfview { position:relative; background:linear-gradient(160deg,#13351f,#0e2a18);
+    border-radius: 14px; overflow:hidden; display:flex; align-items:center; justify-content:center; color:#bfe9cf; }
+  .selfview .tag { position:absolute; top:8px; left:10px; font-size:12px; font-weight:800;
+    background:rgba(0,0,0,.45); padding:3px 8px; border-radius:999px; }
+  .skel { width:34%; aspect-ratio:1/2; background:
+      radial-gradient(circle at 50% 16%, var(--c-blue) 0 7px, transparent 8px),
+      linear-gradient(var(--c-blue),var(--c-blue)) 50% 24%/4px 34% no-repeat,
+      linear-gradient(var(--c-blue),var(--c-blue)) 30% 30%/26% 4px no-repeat,
+      linear-gradient(var(--c-blue),var(--c-blue)) 50% 60%/4px 28% no-repeat;
+    opacity:.9; }
+
+  /* HUD bits */
+  .hud { display:flex; gap:10px; align-items:center; }
+  .chip { background:#fff; border:1px solid #d9e0ee; border-radius:999px; padding:6px 14px; font-weight:800; color:var(--c-ink); }
+  .chip b { color: var(--c-blue-deep); }
+  .bar-prog { height:12px; background:#dde6f4; border-radius:999px; overflow:hidden; flex:1; }
+  .bar-prog > i { display:block; height:100%; width:35%; background:var(--c-blue); border-radius:999px; transition:width .3s; }
+
+  /* ===================== Variant A — Calm Coach ===================== */
+  #variant-a { padding: var(--sp-6); display:grid; grid-template-rows:auto 1fr; gap:var(--sp-5); }
+  #variant-a .toprow { display:flex; gap:var(--sp-4); align-items:center; }
+  #variant-a .stage { display:grid; grid-template-columns: 1.6fr .8fr; gap:var(--sp-6); align-items:center; }
+  #variant-a .cur { position:relative; height:60vh; }
+  #variant-a .cur .card { position:relative; width:100%; height:100%; }
+  #variant-a .cur .emoji { font-size: 22vmin; }
+  #variant-a .cur .name { font-size: 6vmin; margin-top: var(--sp-4); }
+  #variant-a .side { display:flex; flex-direction:column; gap:var(--sp-4); }
+  #variant-a .next { position:relative; height:26vh; }
+  #variant-a .next .card { width:100%; height:100%; border-color:#cdd8ec; box-shadow:none; }
+  #variant-a .next .emoji{ font-size:12vmin; opacity:.85;} #variant-a .next .name{ font-size:3vmin; color:var(--c-ink-soft);}
+  #variant-a .nextlabel { font-weight:800; color:var(--c-muted); letter-spacing:1px; }
+  #variant-a .selfview { height: calc(26vh - 8px); }
+
+  /* ===================== Variant B — Rhythm Arcade ===================== */
+  #variant-b { background: radial-gradient(120% 80% at 50% -10%, #1b2745, var(--c-stage)); color:#eaf1ff; padding: var(--sp-5); display:grid; grid-template-rows:auto 1fr auto; gap:var(--sp-5); }
+  #variant-b .chip{ background:#1b2640; border-color:#2c3c63; color:#dce6ff;} #variant-b .chip b{ color:var(--c-blue);}
+  #variant-b .center { display:grid; grid-template-columns: 1fr 1.1fr; gap:var(--sp-6); align-items:center; }
+  #variant-b .selfview { height:58vh; border:3px solid var(--c-blue); box-shadow:0 0 0 6px rgba(74,158,255,.18), 0 0 40px rgba(74,158,255,.35); }
+  #variant-b .combo { text-align:center; }
+  #variant-b .combo .big { font-size: 14vmin; font-weight:900; color:#fff; line-height:.9; text-shadow:0 0 24px rgba(74,158,255,.6); }
+  #variant-b .combo .lbl { font-weight:900; letter-spacing:3px; color:var(--c-blue); }
+  /* the beat lane */
+  #variant-b .lane { position:relative; height: 22vh; background:linear-gradient(180deg,#0c1426,#0a1120);
+    border-radius:18px; border:1px solid #233152; overflow:hidden; display:flex; align-items:center; }
+  #variant-b .hitline { position:absolute; left:18%; top:8%; bottom:8%; width:4px; background:var(--c-orange);
+    box-shadow:0 0 16px var(--c-orange); border-radius:4px; z-index:3; }
+  #variant-b .hithalo { position:absolute; left:calc(18% - 8vh); top:6%; bottom:6%; width:16vh; border-radius:50%;
+    border:3px dashed rgba(230,126,34,.5); }
+  #variant-b .flow { position:absolute; inset:0; display:flex; align-items:center; gap:3vw; padding-left:14%; }
+  #variant-b .lcard { min-width:14vh; height:16vh; background:#fff; border:5px solid var(--c-blue); border-radius:14px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; flex:0 0 auto; }
+  #variant-b .lcard.now { border-color:var(--c-orange); box-shadow:0 0 0 5px rgba(230,126,34,.25); }
+  #variant-b .lcard .e{ font-size:7vh;} #variant-b .lcard .n{ font-size:1.5vh; font-weight:900; color:var(--c-ink);}
+
+  /* ===================== Variant C — Balanced Studio ===================== */
+  #variant-c { padding: var(--sp-5); display:grid; grid-template-rows:auto 1fr; gap:var(--sp-4); background:linear-gradient(180deg,#f4f7fc,#e7eef9); }
+  #variant-c .split { display:grid; grid-template-columns: 1.25fr .75fr; gap:var(--sp-5); align-items:stretch; }
+  #variant-c .selfwrap { display:flex; flex-direction:column; gap:var(--sp-3); }
+  #variant-c .selfview { flex:1; min-height:56vh; }
+  #variant-c .beatdots { display:flex; gap:8px; justify-content:center; padding:var(--sp-2); }
+  #variant-c .dot { width:14px; height:14px; border-radius:50%; background:#c6d3ea; }
+  #variant-c .dot.on { background:var(--c-blue); transform:scale(1.35); transition:transform .12s; }
+  #variant-c .stack { display:flex; flex-direction:column; gap:var(--sp-3); }
+  #variant-c .cur { position:relative; flex:1; min-height:34vh; }
+  #variant-c .cur .card{ position:relative; width:100%; height:100%; border-color:var(--c-blue);}
+  #variant-c .cur .emoji{ font-size:16vmin;} #variant-c .cur .name{ font-size:4.4vmin; margin-top:var(--sp-3);}
+  #variant-c .queue { display:flex; gap:var(--sp-3); }
+  #variant-c .qcard { flex:1; aspect-ratio:3/4; background:#fff; border:3px solid #cdd8ec; border-radius:12px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  #variant-c .qcard .e{ font-size:6vmin;} #variant-c .qcard .n{ font-size:1.4vmin; font-weight:800; color:var(--c-ink-soft);}
+  #variant-c .streak { color:var(--c-orange-dp); font-weight:900; }
+
+  /* ===================== Variant D — Arcade Studio (synthesis) ===================== */
+  #variant-d { background: radial-gradient(120% 80% at 50% -10%, #1b2745, var(--c-stage)); color:#eaf1ff;
+    padding: var(--sp-5); display:grid; grid-template-rows:auto 1fr auto; gap:var(--sp-4); }
+  #variant-d .chip{ background:#1b2640; border-color:#2c3c63; color:#dce6ff;} #variant-d .chip b{ color:var(--c-blue);}
+  #variant-d .d-main { display:grid; grid-template-columns: 1.35fr .85fr; gap:var(--sp-5); align-items:stretch; }
+  #variant-d .selfview { position:relative; min-height:54vh; border:3px solid var(--c-blue);
+    box-shadow:0 0 0 5px rgba(74,158,255,.16), 0 0 38px rgba(74,158,255,.3); }
+  #variant-d .d-card { display:flex; flex-direction:column; gap:var(--sp-2); }
+  #variant-d .d-card .card { flex:1; position:relative; border-color:var(--c-blue); }
+  #variant-d .d-card .emoji{ font-size:18vmin;} #variant-d .d-card .name{ font-size:5vmin; margin-top:var(--sp-3);}
+  #variant-d .d-future { text-align:center; color:#7f93bd; font-weight:800; font-size:12px; letter-spacing:1px; }
+  /* floating game-juice FX over the self-view */
+  #variant-d .fxlayer { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+  #variant-d .fx { position:absolute; font-weight:900; }
+  #variant-d .fx.float { color:#fff; text-shadow:0 0 12px rgba(74,158,255,.9); animation: floatup 950ms ease-out forwards; }
+  @keyframes floatup { 0%{transform:translateY(0) scale(.7);opacity:0} 18%{opacity:1;transform:translateY(-14px) scale(1.1)} 100%{transform:translateY(-100px) scale(1);opacity:0} }
+  #variant-d .fx.pop { left:50%; top:34%; font-size:8vh; color:var(--c-orange); text-shadow:0 0 22px rgba(230,126,34,.7);
+    transform:translate(-50%,-50%); animation: popfade 820ms ease-out forwards; }
+  @keyframes popfade { 0%{transform:translate(-50%,-50%) scale(.5);opacity:0} 28%{transform:translate(-50%,-50%) scale(1.18);opacity:1} 100%{transform:translate(-50%,-50%) scale(1);opacity:0} }
+  #variant-d .combobadge { position:absolute; top:12px; right:14px; background:rgba(11,16,32,.6); color:#fff;
+    font-weight:900; padding:8px 16px; border-radius:999px; border:2px solid var(--c-blue); font-size:2.4vh; }
+  #variant-d .streakbadge { position:absolute; bottom:12px; left:14px; background:rgba(11,16,32,.6);
+    color:var(--c-orange); font-weight:900; padding:6px 14px; border-radius:999px; font-size:2vh; }
+  #variant-d .d-lane { position:relative; height:18vh; background:linear-gradient(180deg,#0c1426,#0a1120);
+    border-radius:18px; border:1px solid #233152; overflow:hidden; display:flex; align-items:center; }
+  #variant-d .d-lane .label { position:absolute; top:6px; left:14px; font-size:11px; font-weight:900; letter-spacing:2px; color:#6f84b3; z-index:4; }
+  #variant-d .hitline { position:absolute; left:16%; top:30%; bottom:10%; width:4px; background:var(--c-orange); box-shadow:0 0 16px var(--c-orange); border-radius:4px; z-index:3; }
+  #variant-d .flow { position:absolute; inset:0; display:flex; align-items:center; gap:2.5vw; padding-left:13%; padding-top:8px; }
+  #variant-d .lcard { min-width:11vh; height:12vh; background:#fff; border:4px solid var(--c-blue); border-radius:12px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; flex:0 0 auto; }
+  #variant-d .lcard.now { border-color:var(--c-orange); box-shadow:0 0 0 4px rgba(230,126,34,.25); }
+  #variant-d .lcard .e{ font-size:5.5vh;} #variant-d .lcard .n{ font-size:1.3vh; font-weight:900; color:var(--c-ink);}
+</style>
+</head>
+<body>
+
+<!-- ===== shared control bar (one beat engine drives all variants) ===== -->
+<div id="bar">
+  <div id="variant-nav" class="grp">
+    <button class="variant-tab active" onclick="showVariant('a',event)">A · Calm Coach</button>
+    <button class="variant-tab" onclick="showVariant('b',event)">B · Rhythm Arcade</button>
+    <button class="variant-tab" onclick="showVariant('c',event)">C · Balanced Studio</button>
+    <button class="variant-tab" onclick="showVariant('d',event)">D · Arcade Studio ★</button>
+  </div>
+  <span style="flex:1"></span>
+  <div class="grp">
+    <button id="playBtn" onclick="toggle()">▶ Start routine</button>
+    <label>BPM</label>
+    <input id="bpm" type="range" min="50" max="90" step="10" value="50" oninput="setBpm(this.value)">
+    <span id="bpmOut">50 · slow</span>
+  </div>
+  <span class="note">Set 1 · placeholder cue sequence · emoji stand in for the real card art · reduced-motion safe</span>
+</div>
+
+<div class="countin" id="countin">3</div>
+
+<!-- ===================== Variant A ===================== -->
+<div id="variant-a" class="variant">
+  <div class="toprow hud">
+    <span class="chip">Set 1</span>
+    <span class="chip">BPM <b id="a-bpm">50</b></span>
+    <div class="bar-prog"><i id="a-prog"></i></div>
+    <span class="chip">Accuracy <b id="a-acc">—</b></span>
+  </div>
+  <div class="stage">
+    <div class="cur"><div class="card" id="a-card"><span class="code" id="a-code">A2</span><span class="emoji" id="a-emoji">👏</span><span class="name" id="a-name">CLAP</span></div></div>
+    <div class="side">
+      <span class="nextlabel">NEXT</span>
+      <div class="next"><div class="card"><span class="emoji" id="a-nemoji">🤗</span><span class="name" id="a-nname">TAP SHOULDERS</span></div></div>
+      <div class="selfview"><span class="tag">You</span><div class="skel"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== Variant B ===================== -->
+<div id="variant-b" class="variant" style="display:none">
+  <div class="hud">
+    <span class="chip">LEVEL <b>1</b> · BPM <b id="b-bpm">50</b></span>
+    <span style="flex:1"></span>
+    <span class="chip">SCORE <b id="b-score">0</b></span>
+    <span class="chip">ACC <b id="b-acc">—</b></span>
+  </div>
+  <div class="center">
+    <div class="selfview"><span class="tag">You · live</span><div class="skel"></div></div>
+    <div class="combo"><div class="lbl">COMBO</div><div class="big" id="b-combo">0<span style="font-size:.4em">×</span></div>
+      <div style="margin-top:12px;font-weight:800;color:#9fb4dd" id="b-cue">get ready…</div></div>
+  </div>
+  <div class="lane">
+    <div class="hithalo" id="b-halo"></div><div class="hitline"></div>
+    <div class="flow" id="b-flow"></div>
+  </div>
+</div>
+
+<!-- ===================== Variant C ===================== -->
+<div id="variant-c" class="variant" style="display:none">
+  <div class="hud">
+    <span class="chip">Set 1</span>
+    <span class="chip">BPM <b id="c-bpm">50</b></span>
+    <div class="bar-prog"><i id="c-prog"></i></div>
+    <span class="chip">Accuracy <b id="c-acc">—</b></span>
+    <span class="chip streak">⭐ Streak <span id="c-streak">0</span></span>
+  </div>
+  <div class="split">
+    <div class="selfwrap">
+      <div class="selfview"><span class="tag">You · follow the beat</span><div class="skel"></div></div>
+      <div class="beatdots" id="c-dots"></div>
+    </div>
+    <div class="stack">
+      <div class="cur"><div class="card" id="c-card"><span class="code" id="c-code">A2</span><span class="emoji" id="c-emoji">👏</span><span class="name" id="c-name">CLAP</span></div></div>
+      <div class="queue" id="c-queue"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== Variant D — Arcade Studio (synthesis) ===================== -->
+<div id="variant-d" class="variant" style="display:none">
+  <div class="hud">
+    <span class="chip">LEVEL <b>1</b> · BPM <b id="d-bpm">50</b></span>
+    <span style="flex:1"></span>
+    <span class="chip">SCORE <b id="d-score">0</b></span>
+    <span class="chip">ACC <b id="d-acc">—</b></span>
+  </div>
+  <div class="d-main">
+    <div class="selfview">
+      <span class="tag">You · live</span><div class="skel"></div>
+      <div class="fxlayer" id="d-fx"></div>
+      <div class="combobadge" id="d-combo">COMBO ×0</div>
+      <div class="streakbadge" id="d-streak">⭐ 0</div>
+    </div>
+    <div class="d-card">
+      <div class="card" id="d-card-el"><span class="code" id="d-code">A2</span><span class="emoji" id="d-emoji">👏</span><span class="name" id="d-name">CLAP</span></div>
+      <span class="d-future">▶ reference video can live here later</span>
+    </div>
+  </div>
+  <div class="d-lane">
+    <span class="label">UP NEXT · PROGRESS →</span>
+    <div class="hitline"></div>
+    <div class="flow" id="d-flow"></div>
+  </div>
+</div>
+
+<script>
+/* ---- the move vocabulary (Set 1) + a placeholder cue sequence ---- */
+const MOVES = {
+  clap:  { code:"A2", name:"CLAP",          e:"👏" },
+  tap:   { code:"A3", name:"TAP SHOULDERS", e:"🤗" },
+  pat:   { code:"A8", name:"PAT",           e:"🙌" },
+  stomp: { code:"A9", name:"STOMP",         e:"🦶" },
+};
+const SEQ = ["clap","clap","tap","pat","stomp","clap","tap","pat","stomp","clap","tap","stomp"];
+
+let playing=false, idx=0, beatTimer=null, bpm=50, combo=0, acc=92, score=0;
+const beatMs = () => 60000/bpm;
+
+function setBpm(v){ bpm=+v; document.documentElement.style.setProperty('--beat-ms', beatMs()+'ms');
+  const tag = bpm<=60?'slow':bpm<=70?'steady':bpm<=80?'brisk':'fast';
+  bpmOut.textContent = bpm+' · '+tag;
+  ['a-bpm','b-bpm','c-bpm','d-bpm'].forEach(i=>{const e=document.getElementById(i); if(e)e.textContent=bpm;});
+  if(playing){ clearInterval(beatTimer); beatTimer=setInterval(onBeat, beatMs()); }
+}
+function toggle(){ playing ? stop() : start(); }
+function start(){ countIn(()=>{ playing=true; playBtn.textContent='⏸ Pause'; idx=-1; combo=0; score=0;
+  beatTimer=setInterval(onBeat, beatMs()); onBeat(); }); }
+function stop(){ playing=false; clearInterval(beatTimer); playBtn.textContent='▶ Start routine'; }
+
+function countIn(done){ const el=countin; el.style.display='flex'; let n=3;
+  el.textContent=n; const t=setInterval(()=>{ n--; if(n<=0){ clearInterval(t); el.textContent='GO!';
+    setTimeout(()=>{ el.style.display='none'; done(); },420);} else el.textContent=n; }, beatMs()); }
+
+function onBeat(){
+  idx=(idx+1)%SEQ.length;
+  const cur=MOVES[SEQ[idx]], nxt=MOVES[SEQ[(idx+1)%SEQ.length]];
+  // demo feel: fake a hit most beats
+  const hit=Math.random()>0.18; combo = hit?combo+1:0; if(hit){score+=10+combo; acc=Math.min(99,acc+1);} else acc=Math.max(60,acc-6);
+  const prog=Math.round((idx+1)/SEQ.length*100)+'%';
+
+  // Variant A
+  setCard('a', cur); document.getElementById('a-nemoji').textContent=nxt.e; document.getElementById('a-nname').textContent=nxt.name;
+  document.getElementById('a-prog').style.width=prog; document.getElementById('a-acc').textContent=acc+'%';
+  flashPulse('a-card');
+
+  // Variant B — combo + flowing lane
+  document.getElementById('b-combo').innerHTML=combo+'<span style="font-size:.4em">×</span>';
+  document.getElementById('b-cue').textContent = hit?'nice!':'keep going';
+  document.getElementById('b-score').textContent=score; document.getElementById('b-acc').textContent=acc+'%';
+  renderLane(); flashPulse('b-halo');
+
+  // Variant C — current + queue + beat dots + streak
+  setCard('c', cur);
+  document.getElementById('c-prog').style.width=prog; document.getElementById('c-acc').textContent=acc+'%';
+  document.getElementById('c-streak').textContent=combo;
+  renderQueue(); renderDots(); flashPulse('c-card');
+
+  // Variant D — split, combo juice over self-view, bottom progress/future lane
+  setCard('d', cur); renderLaneD();
+  document.getElementById('d-score').textContent=score; document.getElementById('d-acc').textContent=acc+'%';
+  document.getElementById('d-combo').textContent='COMBO ×'+combo; flashPulse('d-combo');
+  document.getElementById('d-streak').textContent='⭐ '+combo;
+  if(hit){ spawnFx('+'+(10+combo),'float'); if(combo>0 && combo%4===0) spawnFx(['NICE!','PERFECT!','COMBO!'][(combo/4)%3|0],'pop'); }
+}
+function setCard(p, m){ document.getElementById(p+'-code').textContent=m.code;
+  document.getElementById(p+'-emoji').textContent=m.e; document.getElementById(p+'-name').textContent=m.name; }
+function flashPulse(id){ const el=document.getElementById(id); if(!el) return; el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); }
+
+function renderLane(){ const flow=document.getElementById('b-flow'); flow.innerHTML='';
+  for(let k=0;k<6;k++){ const m=MOVES[SEQ[(idx+k)%SEQ.length]]; const d=document.createElement('div');
+    d.className='lcard'+(k===0?' now':''); d.innerHTML=`<div class="e">${m.e}</div><div class="n">${m.name}</div>`; flow.appendChild(d);} }
+function renderQueue(){ const q=document.getElementById('c-queue'); q.innerHTML='';
+  for(let k=1;k<=3;k++){ const m=MOVES[SEQ[(idx+k)%SEQ.length]]; const d=document.createElement('div');
+    d.className='qcard'; d.innerHTML=`<div class="e">${m.e}</div><div class="n">${m.name}</div>`; q.appendChild(d);} }
+function renderLaneD(){ const flow=document.getElementById('d-flow'); if(!flow) return; flow.innerHTML='';
+  for(let k=0;k<7;k++){ const m=MOVES[SEQ[(idx+k)%SEQ.length]]; const d=document.createElement('div');
+    d.className='lcard'+(k===0?' now':''); d.innerHTML=`<div class="e">${m.e}</div><div class="n">${m.name}</div>`; flow.appendChild(d);} }
+function spawnFx(text, kind){ const layer=document.getElementById('d-fx'); if(!layer) return;
+  const el=document.createElement('div'); el.className='fx '+kind; el.textContent=text;
+  if(kind==='float'){ el.style.left=(28+Math.random()*44)+'%'; el.style.top=(52+Math.random()*16)+'%'; el.style.fontSize='4.4vh'; }
+  layer.appendChild(el); setTimeout(()=>el.remove(), 980); }
+function renderDots(){ const wrap=document.getElementById('c-dots'); if(wrap.children.length!==8){ wrap.innerHTML='';
+    for(let k=0;k<8;k++){ const s=document.createElement('span'); s.className='dot'; wrap.appendChild(s);} }
+  [...wrap.children].forEach((d,k)=>d.classList.toggle('on', k===idx%8)); }
+
+function showVariant(id, ev){ document.querySelectorAll('.variant').forEach(v=>v.style.display='none');
+  document.querySelectorAll('.variant-tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('variant-'+id).style.display='block'; ev.target.classList.add('active'); }
+
+setBpm(50); renderLane(); renderQueue(); renderDots(); renderLaneD();
+/* deep-link a variant for previews: index.html?v=d */
+(function(){ const v=new URLSearchParams(location.search).get('v') || 'd';
+  document.querySelectorAll('.variant').forEach(x=>x.style.display = (x.id==='variant-'+v)?'block':'none');
+  const map={a:0,b:1,c:2,d:3}; document.querySelectorAll('.variant-tab').forEach((t,i)=>t.classList.toggle('active', i===map[v])); })();
+</script>
+</body>
+</html>
